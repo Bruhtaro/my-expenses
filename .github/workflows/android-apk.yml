@@ -1,3 +1,30 @@
+name: Build Android APK
+
+'on':
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Find and extract project archive
+        run: |
+          ARCHIVE=$(find . -maxdepth 
+1 -type f -iname 'my-expenses-capacitor-v061-vtb-fix.zip' | head -n 1)
+          if [ -z "$ARCHIVE" ]; then
+            echo "Project ZIP archive not found"
+            exit 1
+          fi
+          mkdir source
+          unzip -q "$ARCHIVE" -d source
+          PACKAGE_JSON=$(find source -name package.json -not -path '*/node_modules/*' -print -quit)
+          if [ -z "$PACKAGE_JSON" ]; then
             echo "package.json not found in archive"
             exit 1
           fi
@@ -36,20 +63,6 @@
         working-directory: ${{ env.PROJECT_DIR }}
         run: npx cap sync android
 
-      - name: Set Android version
-        working-directory: ${{ env.PROJECT_DIR }}/android
-        run: |
-          python3 - <<'PY'
-          import re
-          from pathlib import Path
-          p = Path('app/build.gradle')
-          s = p.read_text()
-          s = re.sub(r'versionCode\s+\d+', 'versionCode 61', s)
-          s = re.sub(r"""versionName\s+["'][^"']+["']""", 'versionName "0.6.1"', s)
-          p.write_text(s)
-          print('Updated app/build.gradle to 0.6.1')
-          PY
-
       - name: Build debug APK
         working-directory: ${{ env.PROJECT_DIR }}/android
         run: |
@@ -57,7 +70,8 @@
           ./gradlew assembleDebug
 
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload
+-artifact@v4
         with:
           name: my-expenses-v0.6.1-debug-apk
           path: ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
