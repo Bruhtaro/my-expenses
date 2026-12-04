@@ -6,20 +6,22 @@ on:
     branches:
       - main
     paths:
-      - 'my-expenses-capacitor-v051*.zip'
+      - 'my-expenses-capacitor-v052.zip'
       - '.github/workflows/android-apk.yml'
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Find and extract project archive
         run: |
-          ARCHIVE=$(find . -maxdepth 1 -type f -iname 'my-expenses-capacitor-v051*.zip' | head -n 1)
+          ARCHIVE=$(find . -maxdepth 1 -type f -iname 'my-expenses-capacitor-v052.zip' | head -n 1)
           if [ -z "$ARCHIVE" ]; then
             echo "Project ZIP archive not found"
             exit 1
@@ -51,6 +53,13 @@ jobs:
         working-directory: ${{ env.PROJECT_DIR }}
         run: npm install
 
+      - name: Bundle PDF reader for offline use
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          mkdir -p www/vendor
+          cp node_modules/pdfjs-dist/build/pdf.min.js www/vendor/pdf.min.js
+          cp node_modules/pdfjs-dist/build/pdf.worker.min.js www/vendor/pdf.worker.min.js
+
       - name: Add Android platform
         working-directory: ${{ env.PROJECT_DIR }}
         run: npx cap add android
@@ -59,7 +68,21 @@ jobs:
         working-directory: ${{ env.PROJECT_DIR }}
         run: npx cap sync android
 
-      - name: Build APK
+      - name: Set Android version
+        working-directory: ${{ env.PROJECT_DIR }}/android
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          p = Path('app/build.gradle')
+          s = p.read_text()
+          s = re.sub(r'versionCode\s+\d+', 'versionCode 52', s)
+          s = re.sub(r"""versionName\s+["'][^"']+["']""", 'versionName "0.5.2"', s)
+          p.write_text(s)
+          print('Updated app/build.gradle to 0.5.2')
+          PY
+
+      - name: Build debug APK
         working-directory: ${{ env.PROJECT_DIR }}/android
         run: |
           chmod +x gradlew
@@ -68,6 +91,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: my-expenses-v0.5.1-debug-apk
+          name: my-expenses-v0.5.2-debug-apk
           path: ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 30
