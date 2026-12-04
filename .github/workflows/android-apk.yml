@@ -1,5 +1,4 @@
 name: Build Android APK
-
 'on':
   workflow_dispatch:
 
@@ -13,22 +12,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Find and extract project archive
-        run: |
-          ARCHIVE=$(find . -maxdepth 
-1 -type f -iname 'my-expenses-capacitor-v061-vtb-fix.zip' | head -n 1)
-          if [ -z "$ARCHIVE" ]; then
-            echo "Project ZIP archive not found"
-            exit 1
-          fi
-          mkdir source
-          unzip -q "$ARCHIVE" -d source
-          PACKAGE_JSON=$(find source -name package.json -not -path '*/node_modules/*' -print -quit)
-          if [ -z "$PACKAGE_JSON" ]; then
-            echo "package.json not found in archive"
-            exit 1
-          fi
-          echo "PROJECT_DIR=$(dirname "$PACKAGE_JSON")" >> "$GITHUB_ENV"
+      - name: Extract project
+        run: unzip -q my-expenses-capacitor-v061-vtb-fix.zip -d source && echo "PROJECT_DIR=$(dirname "$(find source -name package.json -not -path '*/node_modules/*' -print -quit)")" >> "$GITHUB_ENV"
+
+      - name: Check project files
+        run: test -n "$PROJECT_DIR" && test -f "$PROJECT_DIR/package.json" && test -f "$PROJECT_DIR/capacitor.config.json"
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -48,13 +36,6 @@ jobs:
         working-directory: ${{ env.PROJECT_DIR }}
         run: npm install
 
-      - name: Bundle PDF reader for offline use
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: |
-          mkdir -p www/vendor
-          cp node_modules/pdfjs-dist/build/pdf.min.js www/vendor/pdf.min.js
-          cp node_modules/pdfjs-dist/build/pdf.worker.min.js www/vendor/pdf.worker.min.js
-
       - name: Add Android platform
         working-directory: ${{ env.PROJECT_DIR }}
         run: npx cap add android
@@ -65,13 +46,10 @@ jobs:
 
       - name: Build debug APK
         working-directory: ${{ env.PROJECT_DIR }}/android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
+        run: chmod +x gradlew && ./gradlew assembleDebug
 
       - name: Upload APK
-        uses: actions/upload
--artifact@v4
+        uses: actions/upload-artifact@v4
         with:
           name: my-expenses-v0.6.1-debug-apk
           path: ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
