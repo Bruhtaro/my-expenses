@@ -1,7 +1,12 @@
-
-name: Build My Expenses 1.0.0 APK
+name: Build My Expenses 1.0.1 APK
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'my-expenses-capacitor-v101-fixed.zip'
+      - 'my-expenses-capacitor-v100.zip'
+      - '.github/workflows/android-apk.yml'
 
 permissions:
   contents: read
@@ -12,49 +17,75 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
       - name: Extract project
         run: |
-          unzip -q my-expenses-capacitor-v100.zip -d source
+          if [ -f my-expenses-capacitor-v101-fixed.zip ]; then
+            unzip -q my-expenses-capacitor-v101-fixed.zip -d source
+          else
+            unzip -q my-expenses-capacitor-v100.zip -d source
+          fi
           PACKAGE_JSON=$(find source -name package.json -not -path '*/node_modules/*' -print -quit)
           test -n "$PACKAGE_JSON"
           echo "PROJECT_DIR=$(dirname "$PACKAGE_JSON")" >> "$GITHUB_ENV"
-
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
-
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
-
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
-
       - name: Install dependencies
         working-directory: ${{ env.PROJECT_DIR }}
         run: npm install
-
+      - name: Bundle PDF reader
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          mkdir -p www/vendor
+          cp node_modules/pdfjs-dist/build/pdf.min.js www/vendor/pdf.min.js
+          cp node_modules/pdfjs-dist/build/pdf.worker.min.js www/vendor/pdf.worker.min.js
+      - name: Bundle Android local notifications bridge
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          npx esbuild www/assets/js/local-notifications-entry.js --bundle 
+--format=iife --outfile=www/assets/js/local-notifications.js
       - name: Add Android platform
         working-directory: ${{ env.PROJECT_DIR }}
         run: npx cap add android
-
       - name: Sync Android project
         working-directory: ${{ env.PROJECT_DIR }}
         run: npx cap sync android
+      - name: Set Android version and notification permission
+        working-directory: ${{ env.PROJECT_DIR }}/android
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
 
+          p = Path('app/build.gradle')
+          s = p.read_text()
+          s = re.sub(r'versionCode\s+\d+', 'versionCode 101', s)
+          s = re.sub(r'versionName\s+"[^"]+"', 'versionName "1.0.1"', s)
+          p.write_text(s)
+
+          m = Path('app/src/main/AndroidManifest.xml')
+          ms = m.read_text()
+          perm = '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />'
+          if perm not in ms:
+              ms = ms.replace('<application', perm + 
+'\n    <application', 1)
+              m.write_text(ms)
+          PY
       - name: Build debug APK
         working-directory: ${{ env.PROJECT_DIR }}/android
         run: chmod +x gradlew && ./gradlew assembleDebug
-
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: my-expenses-v1.0.0-debug-apk
+          name: my-expenses-v1.0.1-debug-apk
           path: ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
-
