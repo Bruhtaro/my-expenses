@@ -2793,11 +2793,14 @@
       reader.readAsText(file);
     }
 
-    applyUiPrefs();
-    updateDateUI();
-    renderQuickTemplates();
-    render();
-    renderFamilySelector();
-    renderBottomNav();
-    showMainSection("finance");
+   document.addEventListener("DOMContentLoaded", function () {
+  applyUiPrefs();
+  updateDateUI();
+  renderQuickTemplates();
+  render();
+  renderFamilySelector();
+  showMainSection("finance");
+  renderBottomNav();
+  renderMainSubnav();
+});
   
