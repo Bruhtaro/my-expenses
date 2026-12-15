@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Мои расходы v1.0.1 (Android Beta)</title>
+  <link rel="stylesheet" href="assets/css/app.css" />
+</head>
+<body>
+
+  <header>
+    <div class="title-wrap">
+      <h1>Мои расходы</h1>
+      <span class="ver-badge" onclick="switchTab('changelog')">v1.0.1</span>
+      <span class="tg-badge" id="tgModeBadge">TG Mini App</span>
+    </div>
+    <div class="header-right">
+      <button type="button" class="theme-btn" id="themeToggleBtn" title="Сменить тему" onclick="toggleTheme()">🌙</button>
+      <div class="month-badge" id="currentMonth" onclick="switchTab('months')"></div>
+    </div>
+  </header>
+
+  <div class="warn-banner" id="storageWarn">
+    Файл открыт в ограниченном просмотрщике — данные работают до закрытия окна. Чтобы траты сохранялись навсегда, откройте файл через обычный браузер (Chrome / Яндекс Браузер) или как Telegram Mini App.
+  </div>
+
+  <div class="summary-card">
+    <div class="summary-top-balance">
+      <div class="summary-top-label">Общий остаток за <span id="summaryMonthLabel">месяц</span></div>
+      <div class="summary-top-val" id="monthBalance">0 ₽</div>
+    </div>
+
+    <div class="wallets-strip" id="walletsStrip"></div>
+
+    <div class="summary-cols">
+      <div class="summary-col">
+        <div class="summary-label">Расходы</div>
+        <div class="summary-total" id="monthExpense">0 ₽</div>
+        <div class="summary-sub">Сегодня: <strong id="todayExpense">0 ₽</strong><br>Трат: <strong id="expCount">0</strong></div>
+      </div>
+      <div class="summary-col right">
+        <div class="summary-label">Доходы</div>
+        <div class="summary-total income" id="monthIncome">0 ₽</div>
+        <div class="summary-sub">Сегодня: <strong id="todayIncome">0 ₽</strong><br>Поступлений: <strong id="incCount">0</strong></div>
+      </div>
+    </div>
+    <div class="summary-insights" id="summaryInsights"></div>
+    <div class="budget-bar-wrap" id="globalBudgetWrap" style="display: none;">
+      <div class="budget-bar-head">
+        <span id="globalBudgetLabel">Месячный лимит расходов</span>
+        <strong id="globalBudgetVal">0 / 0 ₽</strong>
+      </div>
+      <div class="bar-bg">
+        <div class="bar-fill" id="globalBudgetFill" style="width: 0%;"></div>
+      </div>
+      <div class="daily-safe-line" id="dailySafeLine" style="display: none;">
+        <span id="dailySafeLabel">Сегодня можно потратить</span>
+        <strong class="daily-safe-val" id="dailySafeValue">0 ₽</strong>
+      </div>
+    </div>
+    <div class="budget-setup-hint" id="budgetSetupHint" style="display:none;">
+      <span>💡 Установите месячный лимит, чтобы включить безопасный дневной бюджет.</span>
+      <button type="button" onclick="switchTab('backup'); document.getElementById('monthlyLimitInput').scrollIntoView({behavior:'smooth',block:'center'});">Настроить</button>
+    </div>
+  </div>
+
+  <div class="input-box" id="inputBox">
+    <div class="date-bar">
+      <button type="button" class="date-toggle-btn" id="dateToggleBtn" onclick="toggleCalendar()">
+        <span id="selectedDateLabel">Сегодня</span> <span>▾</span>
+      </button>
+
+      <button type="button" class="wallet-select-pill" id="activeWalletBtn" onclick="cycleActiveWallet()" title="Сменить счёт списания/поступления">
+        💳 Карта
+      </button>
+
+      <div class="type-switch">
+        <button type="button" class="type-btn active-exp" id="modeExpBtn" onclick="setEntryMode('expense')">− Расход</button>
+        <button type="button" class="type-btn" id="modeIncBtn" onclick="setEntryMode('income')">+ Доход</button>
+      </div>
+
+      <button type="button" class="reset-today-btn" id="resetTodayBtn" style="display: none;" onclick="resetToToday()">
+        Сегодня
+      </button>
+    </div>
+
+    <div class="calendar-drawer" id="calendarDrawer">
+      <div class="cal-header">
+        <button type="button" class="cal-nav" onclick="changeCalMonth(-1)">‹</button>
+        <div class="cal-month-title" id="calMonthTitle"></div>
+        <button type="button" class="cal-nav" onclick="changeCalMonth(1)">›</button>
+      </div>
+      <div class="cal-weekdays">
+        <div>Пн</div><div>Вт</div><div>Ср</div><div>Чт</div><div>Пт</div><div>Сб</div><div>Вс</div>
+      </div>
+      <div class="cal-grid" id="calGrid"></div>
+      <div class="cal-footer">
+        <button type="button" class="cal-filter-btn" id="calFilterBtn" onclick="toggleDateFilter()">
+          Показать операции только за этот день
+        </button>
+      </div>
+    </div>
+
+    <div class="input-row" style="margin:8px 0 4px;">
+      <select id="activeFamilyMember" onchange="setActiveFamilyMember(this.value)" aria-label="Участник семейного бюджета" style="max-width:170px;"></select>
+      <span class="small-muted">Участник операции</span>
+    </div>
+    <div class="input-row">
+      <input type="text" id="quickInput" placeholder="кофе 350.50, +аванс 25000" autocomplete="off" />
+      <button type="button" id="addBtn" onclick="handleAdd()">Внести</button>
+    </div>
+
+    <div class="quick-templates" id="quickTemplatesRow"></div>
+    <div class="hint" id="inputHint">Доход можно ввести через знак + (например: +зарплата 80000) или переключателем выше</div>
+  </div>
+
+  <div class="learn-box" id="learnBox">
+    <div class="learn-title" id="learnTitle">Куда отнести?</div>
+    <div class="cat-chips" id="learnChips"></div>
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="history" onclick="switchTab('history')">История</div>
+    <div class="tab" data-tab="stats" onclick="switchTab('stats')">Категории</div>
+    <div class="tab" data-tab="plans" onclick="switchTab('plans')">Планы</div>
+    <div class="tab" data-tab="months" onclick="switchTab('months')">Месяцы</div>
+    <div class="tab" data-tab="changelog" onclick="switchTab('changelog')">Версии</div>
+    <div class="tab" data-tab="backup" onclick="switchTab('backup')">Данные</div>
+  </div>
+
+  <div class="main-subnav" id="mainSubnav"></div>
+  <div id="tab-calendar" style="display:none;"></div>
+
+  <div class="filter-pill" id="filterPill">
+    <span id="filterPillText">Фильтр по дате</span>
+    <span style="cursor: pointer; text-decoration: underline;" onclick="clearDateFilter()">Сбросить</span>
+  </div>
+
+  <div id="tab-history"></div>
+  <div id="tab-stats" style="display: none;"></div>
+<div id="tab-assistant" style="display: none;"></div>
+  <div id="tab-plans" style="display: none;"></div>
+  <div id="tab-months" style="display: none;"></div>
+
+  <div id="tab-changelog" style="display: none;">
+    <div class="changelog-card">
+      <div class="cl-header">
+        <span class="cl-ver">v1.0.1 — предпросмотр импорта, помощник и Android-уведомления</span>
+        <span class="cl-date">Обновление v1.0.1</span>
+      </div>
+      <ul class="cl-list">
+        <li><strong>Предпросмотр импорта:</strong> перед добавлением операций из CSV, PDF или JSON ВТБ показываются суммы, счёт и список операций, повторы пропускаются.</li>
+        <li><strong>Переработка финансового помощника:</strong> три режима с разными советами и расчётами, без дублирования годового блока из «Месяцев».</li>
+        <li><strong>Детализация по месяцам:</strong> расходы по категориям раскрываются списком операций с переходом к редактированию.</li>
+        <li><strong>Уведомления и анимации:</strong> настройка ежедневных уведомлений Android, отключение анимаций в настройках и единые модальные окна вместо системных алертов.</li>
+      </ul>
+    </div>
+    <div class="changelog-card">
+      <div class="cl-header">
+        <span class="cl-ver">v1.0.0 — импорт ВТБ JSON и годовая аналитика</span>
+        <ul><li><strong>Три режима финансового помощника:</strong> мягкий, сбалансированный и строгий. Выбор сохраняется на устройстве.</li><li><strong>Выбор счёта при импорте:</strong> PDF и CSV можно импортировать на карту, наличные, накопительный счёт или отдельный ВТБ мастер-счёт.</li><li><strong>Защита от ошибочных операций:</strong> переводы между своими счетами распознаются и не добавляются как доход или расход.</li><li><strong>Импорт выписки ВТБ:</strong> добавлен разбор табличного PDF, где даты, суммы и описание операции расположены в разных колонках.</li></ul>
+        <span class="cl-date">История обновления v1.0.0</span>
+      </div>
+      <ul class="cl-list">
+        <li><strong>Android APK Beta:</strong> подготовлена отдельная Android-версия и автоматическая сборка APK через GitHub Actions.</li>
+        <li><strong>Импорт банковской выписки PDF:</strong> поддерживаются текстовые выписки; для чтения PDF требуется загрузка PDF.js из интернета, если локальная библиотека не включена.</li>
+        <li><strong>Защита от повторов:</strong> перед добавлением проверяются уже имеющиеся операции.</li>
+        <li><strong>Предпросмотр импорта:</strong> приложение показывает количество найденных операций и спрашивает подтверждение перед добавлением.</li>
+        <li><strong>Важно:</strong> для чтения PDF библиотека загружается из интернета; сканированные PDF без текстового слоя пока не поддерживаются.</li>
+      </ul>
+    </div>
+    <div class="changelog-card old">
+      <div class="cl-header">
+        <span class="cl-ver">v0.7.2 — промежуточный релиз</span>
+        <span class="cl-date">Архивная запись</span>
+      </div>
+      <ul class="cl-list">
+        <li>Восстановлена запись о версии, предшествовавшей 1.0.0. Подробный перечень изменений этой сборки в переданном архиве отсутствует.</li>
+      </ul>
+    </div>
+    <div class="changelog-card old">
+      <div class="cl-header">
+        <span class="cl-ver">v0.6.1 — подготовка Android-версии</span>
+        <span class="cl-date">Архивная запись</span>
+      </div>
+      <ul class="cl-list">
+        <li>Промежуточная версия, использовавшаяся как основа для последующей разработки. Подробный список изменений в переданном архиве не сохранился.</li>
+      </ul>
+    </div>
+    <div class="changelog-card old">
+      <div class="cl-header">
+        <span class="cl-ver">v0.5.2 — предыдущая базовая версия</span>
+        <span class="cl-date">Архивная запись</span>
+      </div>
+      <ul class="cl-list">
+        <li>Базовая версия перед дальнейшим развитием приложения. Подробный список изменений в переданном архиве не сохранился.</li>
+      </ul>
+    </div>
+    <div class="changelog-card old">
+      <div class="cl-header">
+        <span class="cl-ver">v0.5.1 — Новая навигация и финансовый помощник</span>
+        <span class="cl-date">Предыдущая версия</span>
+      </div>
+      <ul class="cl-list">
+        <li><strong>Нижняя навигация:</strong> четыре главных раздела — Финансы, Календарь, Аналитика и Настройки; порядок и видимость вкладок настраиваются.</li>
+        <li><strong>Прогноз и финансовый помощник:</strong> оценка расходов до конца месяца, предупреждения о приближении к лимиту и рекомендации по данным операций.</li>
+        <li><strong>Финансовый календарь:</strong> операции и плановые платежи собраны по датам.</li>
+        <li><strong>Подписки:</strong> регулярные платежи можно отдельно помечать как подписки.</li>
+        <li><strong>Импорт банковских выписок:</strong> добавлен CSV-импорт с распознаванием распространённых столбцов и проверкой повторных операций.</li>
+        <li><strong>Семейный бюджет:</strong> участники и привязка новых операций к выбранному участнику; обмен возможен через резервный код.</li>
+        <li><strong>Финансовые цели и аналитика:</strong> сохранены цели накоплений, графики категорий и сравнение месяцев.</li>
+        <li><strong>Разные валюты:</strong> не добавлялись; приложение продолжает использовать рубли.</li>
+        <li><strong>Подсказка дневного бюджета:</strong> если месячный лимит не задан, на главном экране отображается подсказка с переходом к настройке лимита.</li>
+        <li><strong>Поиск по истории + заметки:</strong> поиск учитывает название, категорию и заметку; заметки можно добавлять и менять при редактировании операции.</li>
+        <li><strong>Сравнение с прошлым месяцем:</strong> на вкладке «Месяцы» показаны суммы расходов и доходов, разница и процент изменения.</li>
+        <li><strong>Корректировка баланса счёта:</strong> нажмите на карточку карты, наличных или накоплений и укажите фактический остаток — история операций сохранится.</li>
+        <li><strong>Регулярные платежи:</strong> для шаблона можно задать число месяца; платёж вносится вручную одной кнопкой, без скрытых автоматических списаний.</li>
+        <li><strong>Учёт долгов:</strong> добавление долгов «Мне должны» / «Я должен», контроль остатка и фиксация частичного или полного погашения в истории.</li>
+      </ul>
+    </div>
+    <div class="changelog-card old">
+      <div class="cl-header">
+        <span class="cl-ver">v0.3.2 — Telegram Mini App и быстрый перенос между ПК и телефоном</span>
+        <span class="cl-date">Обновление #9</span>
+      </div>
+      <ul class="cl-list">
+        <li><strong>Поддержка Telegram WebApp SDK:</strong> приложение автоматически разворачивается внутри Telegram, подстраивается под тему клиента, безопасные отступы экрана и тактильный отклик (Haptic Feedback) при добавлении операций.</li>
+        <li><strong>Быстрый перенос через код-текст (ПК ↔ Телефон):</strong> во вкладке «Данные» можно скопировать все записи одной строкой и вставить в «Избранное» в Telegram, чтобы мгновенно перенести данные между ПК и смартфоном без скачивания файлов.</li>
+        <li><strong>Гибридный режим:</strong> одинаково работает и как Telegram Mini App на GitHub Pages, и как автономный HTML-файл в любом браузере.</li>
+      </ul>
+    </div>
+    <div class="changelog-card old">
+      <div class="cl-header">
+        <span class="cl-ver">v0.3.1 — Новое поколение функционала и исправление фильтра</span>
+        <span class="cl-date">Обновление #8</span>
+      </div>
+      <ul class="cl-list">
+        <li>Кастомный анимированный фильтр категорий в «Истории», редактирование операций, кошельки, вкладка «Планы» с копилками и график расходов по дням.</li>
+      </ul>
+    </div>
+    <div class="changelog-card old">
+      <div class="cl-header">
+        <span class="cl-ver">v0.2.3 — Плавная смена месяцев</span>
+        <span class="cl-date">Обновление #7</span>
+      </div>
+      <ul class="cl-list">
+        <li>Добавлены плавные анимации появления и перехода при переключении месяцев.</li>
+      </ul>
+    </div>
+    <div class="changelog-card old">
+      <div class="cl-header">
+        <span class="cl-ver">v0.2.2 — Исправление отображения и парсинга</span>
+        <span class="cl-date">Обновление #6</span>
+      </div>
+      <ul class="cl-list">
+        <li>Исправлена отрисовка карточек и парсер ввода формата «название сумма» / «сумма название».</li>
+      </ul>
+    </div>
+    <div class="changelog-card old">
+      <div class="cl-header">
+        <span class="cl-ver">v0.2.1 — Доходы, месяцы и свои категории</span>
+        <span class="cl-date">Обновление #5</span>
+      </div>
+      <ul class="cl-list">
+        <li>Учёт доходов через знак <code>+</code>, общий остаток, смена категории в один тап и вкладка «Месяцы».</li>
+      </ul>
+    </div>
+    <div class="changelog-card old">
+      <div class="cl-header">
+        <span class="cl-ver">v0.1.4 — Поддержка копеек</span>
+        <span class="cl-date">Обновление #4</span>
+      </div>
+      <ul class="cl-list">
+        <li>Точный ввод и расчёт копеек через точку или запятую без конфликта с разделителем списка.</li>
+      </ul>
+    </div>
+    <div class="changelog-card old">
+      <div class="cl-header">
+        <span class="cl-ver">v0.1.3 — Интерактивный календарь</span>
+        <span class="cl-date">Обновление #3</span>
+      </div>
+      <ul class="cl-list">
+        <li>Выпадающий календарь (Пн–Вс) для записи трат на любую дату и фильтрации истории по дню.</li>
+      </ul>
+    </div>
+    <div class="changelog-card old">
+      <div class="cl-header">
+        <span class="cl-ver">v0.1.2 — Группировка и патчноут</span>
+        <span class="cl-date">Обновление #2</span>
+      </div>
+      <ul class="cl-list">
+        <li>Группировка одинаковых трат за день со счётчиком, точным временем и встроенным журналом версий.</li>
+      </ul>
+    </div>
+    <div class="changelog-card old">
+      <div class="cl-header">
+        <span class="cl-ver">v0.1.1 — Базовый релиз</span>
+        <span class="cl-date">Обновление #1</span>
+      </div>
+      <ul class="cl-list">
+        <li>Быстрый текстовый ввод расходов, автоопределение категорий и бэкапы JSON/CSV.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div id="tab-backup" style="display: none;">
+<div class="feature-card" id="quickGuide">
+ <div class="feature-title">📘 Быстрое обучение</div>
+ <p class="small-muted">Короткие подсказки по основным функциям приложения.</p>
+ <details class="guide-item"><summary>Добавление дохода и расхода</summary><p>Во вкладке «Финансы» выберите дату и счёт, укажите сумму и описание. Перед сохранением проверьте тип операции и категорию.</p></details>
+ <details class="guide-item"><summary>Аналитика по месяцам и годам</summary><p>Откройте «Аналитика». Сравнивайте сопоставимые периоды: неполный месяц нельзя напрямую сравнивать с полным.</p></details>
+ <details class="guide-item"><summary>Финансовый помощник</summary><p>Во вкладке «Помощник» выберите мягкий, сбалансированный или строгий режим. Анализ выполняется локально на устройстве.</p></details>
+ <details class="guide-item"><summary>Резервная копия</summary><p>Регулярно скачивайте JSON-копию. При переносе на другое устройство сначала сохраните копию, затем восстановите её.</p></details>
+ <details class="guide-item"><summary>Импорт выписки ВТБ</summary><p>Используйте специальную кнопку импорта выписки, а не восстановление резервной копии. Проверьте счёт и итог импорта.</p></details>
+</div>
+<div class="feature-card danger-zone">
+ <div class="feature-title">🧹 Очистка данных приложения</div>
+ <p class="small-muted">Удаляются операции, счета, категории, бюджеты, цели, долги и настройки этого приложения на текущем устройстве. Сначала сохраните резервную копию.</p>
+ <button type="button" class="danger-reset-btn" onclick="resetMyExpensesData()">Полностью удалить мои данные</button>
+</div>
+
+    <div class="cat-item">
+      <div class="cat-header">🔄 Быстрый перенос ПК ↔ Телефон (через текст)</div>
+      <p style="font-size: 12.5px; color: var(--muted); line-height: 1.4;">
+        Удобно для Telegram Mini App: скопируйте код состояния, отправьте себе в «Избранное» в Telegram и вставьте на другом устройстве.
+      </p>
+      <div class="backup-actions">
+        <button type="button" class="btn-sec" onclick="copySyncCode()">📋 Скопировать код данных</button>
+        <button type="button" class="btn-sec" onclick="applySyncCode()">📥 Загрузить из поля ниже</button>
+      </div>
+      <div class="sync-box">
+        <label class="field-label">Поле для вставки кода переноса:</label>
+        <textarea id="syncCodeArea" class="sync-textarea" placeholder="Вставьте сюда скопированный код переноса..."></textarea>
+      </div>
+    </div>
+
+    <div class="cat-item">
+      <div class="cat-header">Оформление и акцентный цвет</div>
+      <div class="color-row" id="accentPickerRow"></div>
+    </div>
+
+    <div class="cat-item">
+      <div class="cat-header">👨‍👩‍👧‍👦 Семейный бюджет</div>
+      <p class="small-muted">Добавьте участников и отмечайте, кто внёс операцию. Данные хранятся на устройстве; для переноса используйте общий код резервной копии.</p>
+      <div class="input-row"><input type="text" id="familyMemberInput" placeholder="Имя участника"><button type="button" onclick="addFamilyMember()">Добавить</button></div>
+      <div id="familyMembersList"></div>
+    </div>
+    <div class="cat-item">
+      <div class="cat-header">🧭 Настройка нижней панели</div>
+      <p class="small-muted">Меняйте порядок основных разделов и скрывайте ненужные. Финансы и настройки всегда доступны.</p>
+      <div id="navSettingsList"></div>
+    </div>
+    <div class="cat-item">
+      <div class="cat-header">✨ Финансовый помощник</div>
+      <p class="small-muted">Выберите тон рекомендаций. Настройка сохраняется и не влияет на ваши операции.</p>
+      <select id="assistantModeSelect" onchange="saveAssistantMode(this.value)" style="width:100%;padding:11px;border-radius:10px;background:var(--card-2);color:var(--text);border:1px solid var(--card-2);margin-top:8px;">
+        <option value="gentle">Мягкий — поддержка без давления</option>
+        <option value="balanced">Сбалансированный — предупреждения и советы</option>
+        <option value="strict">Строгий — контроль лимитов и целей</option>
+      </select>
+      <p class="small-muted" style="margin-top:7px;">По умолчанию выбран сбалансированный режим.</p>
+    </div>
+
+    <div class="cat-item">
+      <div class="cat-header">Месячный лимит расходов</div>
+      <p style="font-size: 13px; color: var(--muted); line-height: 1.4; margin-bottom: 10px;">
+        Укажите общий лимит расходов на месяц (0 — отключить). Лимиты по категориям задаются во вкладке «Категории».
+      </p>
+      <div class="input-row">
+        <input type="number" id="monthlyLimitInput" placeholder="Например: 50000" min="0" step="100" />
+        <button type="button" onclick="saveMonthlyLimit()">Сохранить</button>
+      </div>
+    </div>
+
+    <div class="cat-item">
+      <div class="cat-header">Резервная копия в файл</div>
+      <p style="font-size: 13px; color: var(--muted); line-height: 1.4;">
+        Классический экспорт/импорт через файлы JSON и CSV (для Excel).
+      </p>
+      <div class="backup-actions">
+        <button type="button" class="btn-sec" onclick="exportJson()">Скачать JSON</button>
+        <button type="button" class="btn-sec" onclick="exportCsv()">Скачать CSV (Excel)</button>
+      </div>
+      <div class="backup-actions">
+        <button type="button" class="btn-sec" onclick="triggerImport()">Загрузить из JSON</button>
+        <input type="file" id="importFile" accept=".json" style="display: none;" onchange="importJson(event)" />
+      </div>
+      <div class="backup-actions" style="margin-top:8px;">
+        <button type="button" class="btn-sec" onclick="document.getElementById('csvImportFile').click()">📄 Импорт банковской выписки CSV</button>
+        <input type="file" id="csvImportFile" accept=".csv,text/csv" style="display:none" onchange="importBankCsv(event)" />
+      </div>
+      <div class="backup-actions" style="margin-top:8px;">
+        <button type="button" class="btn-sec" onclick="document.getElementById('pdfImportFile').click()">📕 Импорт банковской выписки PDF</button>
+        <input type="file" id="pdfImportFile" accept=".pdf,application/pdf" style="display:none" onchange="importBankPdf(event)" />
+      </div>
+      <div class="backup-actions" style="margin-top:8px;">
+        <button type="button" class="btn-sec" onclick="document.getElementById('vtbJsonFile').click()">🏦 Импорт моей выписки ВТБ (JSON)</button>
+        <input type="file" id="vtbJsonFile" accept=".json,application/json" style="display:none" onchange="importVtbJson(event)" />
+      </div>
+      <p class="small-muted">Для этой версии основной источник — подготовленная JSON-выписка ВТБ. Она импортируется отдельно от резервной копии приложения.</p>
+      <p class="small-muted">Перед импортом выберите счёт. Распознанные переводы между своими счетами пропускаются, чтобы не завышать доходы и расходы. Поддерживаются текстовые PDF (сканированные изображения пока не распознаются).</p>
+    </div>
+    <div class="cat-item">
+      <div class="cat-header">🔔 Уведомления Android</div>
+      <p class="small-muted">Напоминания о внесении трат в выбранное время.</p>
+      <label class="small-muted" style="display:flex;align-items:center;gap:8px;margin-top:8px;">
+        <input type="checkbox" id="notifEnabledToggle" style="width:auto;" onchange="toggleAndroidNotifications(this.checked)">
+        Включить ежедневные напоминания
+      </label>
+      <div class="input-row" style="margin-top:8px;align-items:center;">
+        <label class="field-label" style="margin:0;">Время</label>
+        <input type="time" id="notifTimeInput" value="20:30" style="max-width:130px;" onchange="updateNotificationSchedule()" />
+        <button type="button" class="btn-sec" onclick="sendTestNotification()">Проверить</button>
+      </div>
+      <div class="small-muted" id="notifStatusText" style="margin-top:6px;"></div>
+    </div>
+
+    <div class="cat-item">
+      <div class="cat-header">🎞 Анимации интерфейса</div>
+      <label class="small-muted" style="display:flex;align-items:center;gap:8px;margin-top:6px;">
+        <input type="checkbox" id="reduceMotionToggle" style="width:auto;" onchange="toggleReduceMotion(this.checked)">
+        Отключить анимации
+      </label>
+    </div>
+  </div>
+
+  <!-- Модалка категорий, ключевых слов и лимитов -->
+  <div class="modal-backdrop" id="catModal" onclick="if(event.target===this) closeCatModal()">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div class="modal-title" id="catModalTitle">Выберите категорию</div>
+        <button type="button" class="del-btn" onclick="closeCatModal()">✕</button>
+      </div>
+      <div class="cat-chips" id="catModalChips"></div>
+
+      <div class="new-cat-form">
+        <div style="font-size: 13px; font-weight: 600; color: var(--muted);">Создать свою категорию:</div>
+        <div class="input-row">
+          <input type="text" id="newCatNameInput" placeholder="Название (например: Авто, Спорт)" />
+          <button type="button" onclick="createCustomCategory()">Создать</button>
+        </div>
+        <input type="text" id="newCatWordsInput" placeholder="Ключевые слова через запятую (бензин, мойка)" />
+        <div class="color-row" id="colorPickerRow"></div>
+      </div>
+
+      <div class="new-cat-form" id="manageCatsSection" style="display: none;">
+        <div style="font-size: 13px; font-weight: 600; color: var(--muted);">Лимиты и ключевые слова категорий:</div>
+        <div class="manage-cat-list" id="manageCatList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модалка редактирования операции -->
+  <div class="modal-backdrop" id="txEditModal" onclick="if(event.target===this) closeTxEditModal()">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div class="modal-title">Редактировать операцию</div>
+        <button type="button" class="del-btn" onclick="closeTxEditModal()">✕</button>
+      </div>
+      <div class="form-stack">
+        <div class="input-row">
+          <div style="flex: 1;">
+            <label class="field-label">Тип операции</label>
+            <select id="editTxType">
+              <option value="expense">− Расход</option>
+              <option value="income">+ Доход</option>
+            </select>
+          </div>
+          <div style="flex: 1;">
+            <label class="field-label">Счёт</label>
+            <select id="editTxWallet">
+              <option value="card">💳 Карта</option>
+              <option value="cash">💵 Наличные</option>
+              <option value="savings">🏦 Накопления</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="field-label">Название</label>
+          <input type="text" id="editTxName" placeholder="Название" />
+        </div>
+        <div class="input-row">
+          <div style="flex: 1;">
+            <label class="field-label">Сумма (₽)</label>
+            <input type="number" id="editTxAmount" step="0.01" min="0.01" />
+          </div>
+          <div style="flex: 1;">
+            <label class="field-label">Дата</label>
+            <input type="date" id="editTxDate" />
+          </div>
+        </div>
+        <div>
+          <label class="field-label">Категория</label>
+          <select id="editTxCategory"></select>
+        </div>
+        <div>
+          <label class="field-label">Заметка (необязательно)</label>
+          <textarea id="editTxNotes" rows="2" placeholder="Например: покупка для работы, чек №..."></textarea>
+        </div>
+        <button type="button" style="padding: 12px;" onclick="saveEditedTx()">Сохранить изменения</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модалка настройки быстрых шаблонов -->
+  <div class="modal-backdrop" id="tplModal" onclick="if(event.target===this) closeTplModal()">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div class="modal-title">Быстрые шаблоны</div>
+        <button type="button" class="del-btn" onclick="closeTplModal()">✕</button>
+      </div>
+      <div class="form-stack">
+        <div class="input-row">
+          <input type="text" id="newTplText" placeholder="Например: кофе 250 или +аванс 20000" />
+          <button type="button" onclick="addQuickTemplate()">Добавить</button>
+        </div>
+        <div class="cat-chips" id="tplManageChips"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модалка перевода между счетами -->
+  <div class="modal-backdrop" id="transferModal" onclick="if(event.target===this) closeTransferModal()">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div class="modal-title">Перевод между счетами</div>
+        <button type="button" class="del-btn" onclick="closeTransferModal()">✕</button>
+      </div>
+      <div class="form-stack">
+        <div class="input-row">
+          <div style="flex: 1;">
+            <label class="field-label">Откуда</label>
+            <select id="trFromWallet">
+              <option value="card">💳 Карта</option>
+              <option value="cash">💵 Наличные</option>
+              <option value="savings">🏦 Накопления</option>
+            </select>
+          </div>
+          <div style="flex: 1;">
+            <label class="field-label">Куда</label>
+            <select id="trToWallet">
+              <option value="cash">💵 Наличные</option>
+              <option value="savings">🏦 Накопления</option>
+              <option value="card">💳 Карта</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="field-label">Сумма перевода (₽)</label>
+          <input type="number" id="trAmount" placeholder="Например: 5000" min="0.01" step="0.01" />
+        </div>
+        <button type="button" style="padding: 12px;" onclick="executeWalletTransfer()">Перевести</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="appToast" class="app-toast" role="status" aria-live="polite"></div>
+
+  <div class="modal-backdrop" id="appDialogModal">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <div class="modal-title" id="appDialogTitle">Сообщение</div>
+        <button type="button" class="del-btn" id="appDialogCloseBtn">✕</button>
+      </div>
+      <div id="appDialogBody" class="dialog-body"></div>
+      <div id="appDialogInputWrap" style="display:none;margin-top:10px;">
+        <input type="text" id="appDialogInput" />
+      </div>
+      <div class="backup-actions" id="appDialogActions" style="margin-top:14px;"></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="importPreviewModal" onclick="if(event.target===this) closeImportPreview()">
+    <div class="modal-sheet" style="max-height:85vh;display:flex;flex-direction:column;">
+      <div class="modal-head">
+        <div class="modal-title" id="importPreviewTitle">Предпросмотр импорта</div>
+        <button type="button" class="del-btn" onclick="closeImportPreview()">✕</button>
+      </div>
+      <div id="importPreviewSummary" class="import-summary-box"></div>
+      <div style="margin:8px 0;">
+        <label class="field-label">Счёт</label>
+        <select id="importPreviewWallet">
+          <option value="card">💳 Карта</option>
+          <option value="cash">💵 Наличные</option>
+          <option value="savings">🏦 Накопления</option>
+          <option value="vtb_master">🏦 ВТБ мастер-счёт</option>
+        </select>
+      </div>
+      <div id="importPreviewList" class="import-preview-list"></div>
+      <div class="backup-actions" style="margin-top:12px;">
+        <button type="button" onclick="confirmPendingImport()">Импортировать</button>
+        <button type="button" class="btn-sec" onclick="closeImportPreview()">Отмена</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="bottom-nav" id="bottomNav" role="navigation" aria-label="Основные разделы"></div>
+<script src="assets/js/local-notifications.js"></script>
+<script src="assets/js/app.js"></script>
+<script src="assets/js/modules/data-tools.js"></script>
+<script src="assets/js/modules/tutorial.js"></script>
+</body>
+</html>
